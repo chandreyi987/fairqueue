@@ -31,6 +31,46 @@ class ReservationApiIntegrationTest {
     }
     @Autowired MockMvc mvc;
 
+    @Test void cancellationOffersTheFreedSlotToTheWaitingUser() throws Exception {
+        var email = "waitlist-check@example.test";
+        mvc.perform(post("/api/v1/auth/register").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"" + email + "\",\"password\":\"a-long-test-password\",\"displayName\":\"Queue Test\",\"organizationName\":\"Queue Lab\"}"))
+                .andExpect(status().isCreated());
+        var authorization = basic(email, "a-long-test-password");
+        var me = mvc.perform(get("/api/v1/auth/me").header("Authorization", authorization)).andReturn().getResponse().getContentAsString();
+        var marker = "\"organizations\":[{\"id\":\"";
+        var orgStart = me.indexOf(marker) + marker.length();
+        var orgId = me.substring(orgStart, me.indexOf('"', orgStart));
+        var created = mvc.perform(post("/api/v1/organizations/" + orgId + "/resources").header("Authorization", authorization)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Queue Room\",\"category\":\"ROOM\",\"capacity\":4}"))
+                .andReturn().getResponse().getContentAsString();
+        var resourceStart = created.indexOf("\"id\":\"") + 6;
+        var resourceId = created.substring(resourceStart, created.indexOf('"', resourceStart));
+        var start = Instant.now().plusSeconds(7200);
+        var end = start.plusSeconds(1800);
+        var interval = "\"startsAt\":\"" + start + "\",\"endsAt\":\"" + end + "\"";
+        var reservation = mvc.perform(post("/api/v1/organizations/" + orgId + "/reservations").header("Authorization", authorization)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"resourceId\":\"" + resourceId + "\"," + interval + "}"))
+                .andReturn().getResponse().getContentAsString();
+        var reservationStart = reservation.indexOf("\"id\":\"") + 6;
+        var reservationId = reservation.substring(reservationStart, reservation.indexOf('"', reservationStart));
+        mvc.perform(post("/api/v1/organizations/" + orgId + "/waiting-list").header("Authorization", authorization)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"resourceId\":\"" + resourceId + "\"," + interval + "}"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.status").value("WAITLISTED"));
+        mvc.perform(delete("/api/v1/organizations/" + orgId + "/reservations/" + reservationId).header("Authorization", authorization))
+                .andExpect(status().isOk());
+        var queue = mvc.perform(get("/api/v1/organizations/" + orgId + "/waiting-list").header("Authorization", authorization))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.content[0].request.status").value("OFFERED"))
+                .andReturn().getResponse().getContentAsString();
+        var requestMarker = "\"request\":{\"id\":\"";
+        var requestStart = queue.indexOf(requestMarker) + requestMarker.length();
+        var requestId = queue.substring(requestStart, queue.indexOf('"', requestStart));
+        mvc.perform(post("/api/v1/organizations/" + orgId + "/waiting-list/" + requestId + "/accept").header("Authorization", authorization))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CONFIRMED"));
+        mvc.perform(get("/api/v1/organizations/" + orgId + "/notifications").header("Authorization", authorization))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.content.length()").value(3));
+    }
+
     @Test void registrationResourceCreationAndDatabaseConflictAreExposedThroughApi() throws Exception {
         var email = "api-check@example.test";
         mvc.perform(post("/api/v1/auth/register").contentType(MediaType.APPLICATION_JSON)

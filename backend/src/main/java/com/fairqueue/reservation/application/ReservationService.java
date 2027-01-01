@@ -8,6 +8,7 @@ import com.fairqueue.organization.application.OrganizationAccess;
 import com.fairqueue.reservation.infrastructure.ReservationEntity;
 import com.fairqueue.reservation.infrastructure.ReservationRepository;
 import com.fairqueue.resource.infrastructure.ResourceRepository;
+import com.fairqueue.waitinglist.application.WaitingListService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -20,8 +21,9 @@ public class ReservationService {
     private final ReservationRepository reservations;
     private final ResourceRepository resources;
     private final OrganizationAccess access;
-    public ReservationService(ReservationRepository reservations, ResourceRepository resources, OrganizationAccess access) {
-        this.reservations = reservations; this.resources = resources; this.access = access;
+    private final WaitingListService waitingList;
+    public ReservationService(ReservationRepository reservations, ResourceRepository resources, OrganizationAccess access, WaitingListService waitingList) {
+        this.reservations = reservations; this.resources = resources; this.access = access; this.waitingList = waitingList;
     }
     @Transactional
     public ReservationEntity create(UUID orgId, UUID resourceId, UserEntity user, Instant startsAt, Instant endsAt, String key) {
@@ -66,7 +68,11 @@ public class ReservationService {
         var reservation = reservations.findByIdAndOrganizationId(reservationId, orgId)
                 .orElseThrow(() -> ApiProblem.notFound("Reservation not found."));
         if (!reservation.getUserId().equals(user.getId()) && !"ADMIN".equals(member.getRole())) throw ApiProblem.forbidden();
-        if ("CONFIRMED".equals(reservation.getStatus())) reservation.cancel();
+        if ("CONFIRMED".equals(reservation.getStatus())) {
+            reservation.cancel();
+            reservations.flush();
+            waitingList.offerNext(orgId, reservation.getResourceId(), reservation.getStartsAt(), reservation.getEndsAt());
+        }
         return reservation;
     }
 }

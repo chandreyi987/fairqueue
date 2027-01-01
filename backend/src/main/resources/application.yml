@@ -4,13 +4,20 @@ spring:
   datasource:
     url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/fairqueue}
     username: ${DATABASE_USERNAME:fairqueue}
-    password: ${DATABASE_PASSWORD:fairqueue-dev}
+    password: ${DATABASE_PASSWORD}
   jpa:
     open-in-view: false
     hibernate:
       ddl-auto: validate
   flyway:
     enabled: true
+fairqueue:
+  allocation:
+    priority-weight: ${FAIRQUEUE_PRIORITY_WEIGHT:1.0}
+    waiting-weight: ${FAIRQUEUE_WAITING_WEIGHT:10.0}
+    history-penalty-weight: ${FAIRQUEUE_HISTORY_PENALTY_WEIGHT:0.5}
+    waiting-saturation-days: ${FAIRQUEUE_WAITING_SATURATION_DAYS:7}
+    history-penalty-cap: ${FAIRQUEUE_HISTORY_PENALTY_CAP:10}
 management:
   endpoints:
     web:

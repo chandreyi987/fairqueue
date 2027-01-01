@@ -17,6 +17,8 @@ function App() {
   const [organizationId, setOrganizationId] = useState('');
   const [resources, setResources] = useState([]);
   const [reservations, setReservations] = useState([]);
+  const [waitingRequests, setWaitingRequests] = useState([]);
+  const [notifications, setNotifications] = useState([]);
   const [credentials, setCredentials] = useState({ email: '', password: '', displayName: '', organizationName: '' });
   const [registering, setRegistering] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -24,6 +26,7 @@ function App() {
   const [notice, setNotice] = useState('');
   const [bookingResource, setBookingResource] = useState(null);
   const [creatingResource, setCreatingResource] = useState(false);
+  const [pendingWait, setPendingWait] = useState(null);
 
   const api = useCallback(async (path, options = {}, authValue = auth) => {
     const response = await fetch(`${API}${path}`, {
@@ -42,6 +45,12 @@ function App() {
     ]);
     setResources(resourcePage.content ?? []);
     setReservations(reservationPage.content ?? []);
+    const [queuePage, notificationPage] = await Promise.all([
+      api(`/api/v1/organizations/${orgId}/waiting-list?size=100`, {}, authValue),
+      api(`/api/v1/organizations/${orgId}/notifications?size=100`, {}, authValue),
+    ]);
+    setWaitingRequests(queuePage.content ?? []);
+    setNotifications(notificationPage.content ?? []);
   }, [api, auth]);
 
   useEffect(() => {
@@ -51,11 +60,15 @@ function App() {
       api('/api/v1/auth/me'),
       api(`/api/v1/organizations/${organizationId}/resources?size=100`),
       api(`/api/v1/organizations/${organizationId}/reservations?size=100`),
-    ]).then(([current, resourcePage, reservationPage]) => {
+      api(`/api/v1/organizations/${organizationId}/waiting-list?size=100`),
+      api(`/api/v1/organizations/${organizationId}/notifications?size=100`),
+    ]).then(([current, resourcePage, reservationPage, queuePage, notificationPage]) => {
       if (!live) return;
       setAccount(current);
       setResources(resourcePage.content ?? []);
       setReservations(reservationPage.content ?? []);
+      setWaitingRequests(queuePage.content ?? []);
+      setNotifications(notificationPage.content ?? []);
       setError('');
     }).catch(reason => { if (live) { setError(reason.message); setAuth(''); setAccount(null); } });
     return () => { live = false; };
@@ -87,12 +100,32 @@ function App() {
     event.preventDefault(); if (!bookingResource) return;
     const form = new FormData(event.currentTarget);
     setBusy(true); setError(''); setNotice('');
+    const request = { resourceId: bookingResource.id, startsAt: new Date(form.get('startsAt')).toISOString(), endsAt: new Date(form.get('endsAt')).toISOString() };
     try {
       await api(`/api/v1/organizations/${organizationId}/reservations`, {
         method: 'POST', headers: { 'Idempotency-Key': crypto.randomUUID() },
-        body: JSON.stringify({ resourceId: bookingResource.id, startsAt: new Date(form.get('startsAt')).toISOString(), endsAt: new Date(form.get('endsAt')).toISOString() }),
+        body: JSON.stringify(request),
       });
-      await load(organizationId); setBookingResource(null); setNotice('Reservation confirmed.');
+      await load(organizationId); setBookingResource(null); setPendingWait(null); setNotice('Reservation confirmed.');
+    } catch (reason) { setError(reason.message); if (reason.message.toLowerCase().includes('already reserved')) setPendingWait(request); }
+    finally { setBusy(false); }
+  }
+
+  async function joinWaitingList() {
+    if (!pendingWait) return;
+    setBusy(true); setError('');
+    try {
+      await api(`/api/v1/organizations/${organizationId}/waiting-list`, { method: 'POST', body: JSON.stringify(pendingWait) });
+      await load(organizationId); setBookingResource(null); setPendingWait(null); setNotice('Added to the waiting list. We’ll notify you when the slot opens.');
+    } catch (reason) { setError(reason.message); }
+    finally { setBusy(false); }
+  }
+
+  async function respondToOffer(item, action) {
+    setBusy(true); setError('');
+    try {
+      await api(`/api/v1/organizations/${organizationId}/waiting-list/${item.request.id}/${action}`, { method: 'POST' });
+      await load(organizationId); setNotice(action === 'accept' ? 'Offer accepted; reservation confirmed.' : 'Offer declined.');
     } catch (reason) { setError(reason.message); }
     finally { setBusy(false); }
   }
@@ -137,7 +170,7 @@ function App() {
   return <main className="shell">
     <aside className="sidebar"><div className="brand"><span className="brand-mark">F</span> fairqueue</div><div className="org">{organizations.find(item => item.id === organizationId)?.name?.toUpperCase() ?? 'YOUR ORGANIZATION'} <span>⌄</span></div>
       {organizations.length > 1 && <select className="org-select" aria-label="Organization" value={organizationId} onChange={event => setOrganizationId(event.target.value)}>{organizations.map(org => <option key={org.id} value={org.id}>{org.name}</option>)}</select>}
-      <nav><a className="active">▦ <span>Overview</span></a><a href="#resources">▣ <span>Resources</span></a><a href="#reservations">◷ <span>My reservations</span></a><a className="disabled-nav" title="Waiting list is part of a later milestone">⇄ <span>Waiting list</span></a><a className="disabled-nav" title="Analytics is part of a later milestone">⌁ <span>Analytics</span></a></nav>
+      <nav><a className="active">▦ <span>Overview</span></a><a href="#resources">▣ <span>Resources</span></a><a href="#reservations">◷ <span>My reservations</span></a><a href="#waiting-list">⇄ <span>Waiting list</span></a><a className="disabled-nav" title="Analytics is part of a later milestone">⌁ <span>Analytics</span></a></nav>
       <button className="profile profile-button" onClick={() => { setAuth(''); setAccount(null); setResources([]); setReservations([]); }}><div className="avatar">{(account.displayName || account.email).split(/\s+/).map(word => word[0]).join('').slice(0, 2).toUpperCase()}</div><div><strong>{account.displayName}</strong><small>{account.email}</small></div><span className="dots">↪</span></button>
     </aside>
     <section className="content"><header><div><div className="eyebrow">FAIRQUEUE WORKSPACE</div><h1>Good day, {account.displayName.split(' ')[0]}</h1><p>Here’s what’s happening with your reservations.</p></div><div className="header-actions">{isAdmin && <button className="secondary" onClick={() => setCreatingResource(true)}>＋ Resource</button>}<button className="primary" onClick={() => setBookingResource(resources[0] ?? null)} disabled={!resources.length}>＋ &nbsp;New reservation</button></div></header>
@@ -152,10 +185,15 @@ function App() {
       <section className="panel activity" id="resources"><div className="panel-heading"><div><h2>Available resources</h2><p>Active resources in your workspace</p></div></div>
         {resources.length ? resources.slice(0, 6).map(resource => <div className="feed" key={resource.id}><span className="feed-icon mint">▣</span><div className="resource-row"><strong>{resource.name}</strong><small>{resource.category} · capacity {resource.capacity}</small></div><button className="link" onClick={() => setBookingResource(resource)}>Reserve</button></div>) : <div className="empty-state">No active resources are set up yet.</div>}
       </section></div>
+      <div className="columns"><section className="panel" id="waiting-list"><div className="panel-heading"><div><h2>Waiting list</h2><p>Fairness-ranked requests and active offers</p></div></div>
+        {waitingRequests.length ? waitingRequests.map(item => { const request = item.request; const resource = resources.find(entry => entry.id === request.resourceId); return <div className="feed" key={request.id}><span className="feed-icon mint">⇄</span><div className="resource-row"><strong>{resource?.name ?? 'Resource'} · {request.status.toLowerCase()}</strong><small>{dateTime(request.startsAt)} · queue position {item.position}</small></div>{request.status === 'OFFERED' && <><button className="link" disabled={busy} onClick={() => respondToOffer(item, 'accept')}>Accept</button><button className="link" disabled={busy} onClick={() => respondToOffer(item, 'decline')}>Decline</button></>}</div>; }) : <div className="empty-state">No waiting requests yet. Join when a requested time is full.</div>}
+      </section><section className="panel"><div className="panel-heading"><div><h2>Notifications</h2><p>Recent reservation updates</p></div></div>
+        {notifications.length ? notifications.slice(0, 8).map(item => <div className="feed" key={item.id}><span className="feed-icon mint">•</span><div className="resource-row"><strong>{item.title}</strong><small>{item.message}</small></div></div>) : <div className="empty-state">No notifications yet.</div>}
+      </section></div>
       <section className="banner"><div className="spark">✳</div><div><strong>Fair access, built into every allocation.</strong><p>Reservation conflicts are checked in PostgreSQL when your request is saved.</p></div><span className="live-status"><i></i> API connected</span></section>
       <footer>FAIRQUEUE <span>·</span> RESOURCE ACCESS, MADE FAIR <span className="foot-right">Connected as {account.email}</span></footer>
     </section>
-    {bookingResource && <div className="modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setBookingResource(null); }}><section className="booking-modal" role="dialog" aria-modal="true" aria-labelledby="booking-title"><button className="modal-close" aria-label="Close" onClick={() => setBookingResource(null)}>×</button><div className="eyebrow">NEW RESERVATION</div><h2 id="booking-title">{bookingResource.name}</h2><p>{bookingResource.category} · capacity {bookingResource.capacity}</p><form onSubmit={submitBooking} className="auth-form"><label>Starts<input required type="datetime-local" name="startsAt" min={localDateTime(60_000)} defaultValue={localDateTime(3_600_000)} /></label><label>Ends<input required type="datetime-local" name="endsAt" defaultValue={localDateTime(7_200_000)} /></label>{error && <div className="feedback error" role="alert">{error}</div>}<button className="primary auth-submit" disabled={busy}>{busy ? 'Saving…' : 'Confirm reservation'}</button></form></section></div>}
+    {bookingResource && <div className="modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) { setBookingResource(null); setPendingWait(null); } }}><section className="booking-modal" role="dialog" aria-modal="true" aria-labelledby="booking-title"><button className="modal-close" aria-label="Close" onClick={() => { setBookingResource(null); setPendingWait(null); }}>×</button><div className="eyebrow">NEW RESERVATION</div><h2 id="booking-title">{bookingResource.name}</h2><p>{bookingResource.category} · capacity {bookingResource.capacity}</p><form onSubmit={submitBooking} className="auth-form"><label>Starts<input required type="datetime-local" name="startsAt" min={localDateTime(60_000)} defaultValue={localDateTime(3_600_000)} /></label><label>Ends<input required type="datetime-local" name="endsAt" defaultValue={localDateTime(7_200_000)} /></label>{error && <div className="feedback error" role="alert">{error}</div>}<button className="primary auth-submit" disabled={busy}>{busy ? 'Saving…' : 'Confirm reservation'}</button>{pendingWait && <button type="button" className="secondary auth-submit" disabled={busy} onClick={joinWaitingList}>Join waiting list instead</button>}</form></section></div>}
     {creatingResource && <div className="modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setCreatingResource(false); }}><section className="booking-modal" role="dialog" aria-modal="true" aria-labelledby="resource-title"><button className="modal-close" aria-label="Close" onClick={() => setCreatingResource(false)}>×</button><div className="eyebrow">RESOURCE MANAGEMENT</div><h2 id="resource-title">Add a resource</h2><form onSubmit={submitResource} className="auth-form"><label>Name<input required maxLength="160" name="name" /></label><label>Category<input required maxLength="80" name="category" placeholder="Lab, equipment, meeting room" /></label><label>Capacity<input required type="number" min="1" name="capacity" defaultValue="1" /></label>{error && <div className="feedback error" role="alert">{error}</div>}<button className="primary auth-submit" disabled={busy}>{busy ? 'Saving…' : 'Create resource'}</button></form></section></div>}
   </main>;
 }

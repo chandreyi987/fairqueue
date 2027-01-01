@@ -25,6 +25,11 @@ public class ReservationEntity {
         this.userId = userId; this.startsAt = startsAt; this.endsAt = endsAt;
         this.status = "CONFIRMED"; this.createdAt = Instant.now(); this.idempotencyKey = idempotencyKey;
     }
+    public static ReservationEntity offer(UUID organizationId, UUID resourceId, UUID userId, Instant startsAt, Instant endsAt) {
+        var reservation = new ReservationEntity(organizationId, resourceId, userId, startsAt, endsAt, null);
+        reservation.status = "OFFERED";
+        return reservation;
+    }
     public UUID getId() { return id; }
     public UUID getOrganizationId() { return organizationId; }
     public UUID getResourceId() { return resourceId; }
@@ -35,4 +40,11 @@ public class ReservationEntity {
     public String getIdempotencyKey() { return idempotencyKey; }
     public Instant getCreatedAt() { return createdAt; }
     public void cancel() { this.status = "CANCELLED"; }
+    public void confirmOffer() {
+        if (!"OFFERED".equals(status)) throw new IllegalStateException("Only an offered reservation can be accepted.");
+        this.status = "CONFIRMED";
+    }
+    public void expireOffer() {
+        if ("OFFERED".equals(status)) this.status = "EXPIRED";
+    }
 }
