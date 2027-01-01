@@ -19,6 +19,7 @@ CREATE TABLE organization_member (
     joined_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (organization_id, user_id)
 );
+CREATE INDEX organization_member_user_idx ON organization_member (user_id);
 CREATE TABLE resource (
     id uuid PRIMARY KEY,
     organization_id uuid NOT NULL REFERENCES organization(id),
@@ -38,10 +39,12 @@ CREATE TABLE reservation (
     starts_at timestamptz NOT NULL,
     ends_at timestamptz NOT NULL,
     status varchar(24) NOT NULL CHECK (status IN ('CONFIRMED','CANCELLED','EXPIRED')),
+    idempotency_key varchar(128),
     created_at timestamptz NOT NULL DEFAULT now(),
     CHECK (starts_at < ends_at)
 );
 CREATE INDEX reservation_org_resource_time_idx ON reservation (organization_id, resource_id, starts_at, ends_at) WHERE status = 'CONFIRMED';
+CREATE UNIQUE INDEX reservation_idempotency_idx ON reservation (organization_id, user_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
 ALTER TABLE reservation ADD CONSTRAINT reservation_no_overlapping_active
     EXCLUDE USING gist (resource_id WITH =, tstzrange(starts_at, ends_at, '[)') WITH &&)
     WHERE (status = 'CONFIRMED');

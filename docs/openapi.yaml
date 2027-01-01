@@ -1,0 +1,108 @@
+openapi: 3.1.0
+info:
+  title: FairQueue API
+  version: 0.1.0
+  description: Organization-scoped resource and reservation API. HTTP Basic is intended for local development over TLS-protected connections.
+servers:
+  - url: http://localhost:8080
+security:
+  - basicAuth: []
+paths:
+  /api/v1/auth/register:
+    post:
+      security: []
+      summary: Create a user and their first organization
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password, displayName, organizationName]
+              properties:
+                email: { type: string, format: email, maxLength: 320 }
+                password: { type: string, minLength: 12, maxLength: 64 }
+                displayName: { type: string, maxLength: 160 }
+                organizationName: { type: string, maxLength: 160 }
+      responses:
+        '201': { description: Account and administrator membership created }
+        '400': { description: Request validation failed }
+        '409': { description: Email already registered }
+  /api/v1/auth/me:
+    get:
+      summary: Read the authenticated user and organization memberships
+      responses:
+        '200': { description: Current account and its organizations }
+        '401': { description: Authentication required }
+  /api/v1/organizations/{organizationId}/resources:
+    parameters:
+      - { in: path, name: organizationId, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: List active resources in an organization
+      parameters:
+        - { in: query, name: page, schema: { type: integer, minimum: 0, default: 0 } }
+        - { in: query, name: size, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+      responses:
+        '200': { description: Page of resources }
+        '403': { description: Organization membership required }
+    post:
+      summary: Create a resource (organization administrator)
+      responses:
+        '201': { description: Resource created }
+        '403': { description: Administrator membership required }
+  /api/v1/organizations/{organizationId}/resources/{resourceId}:
+    parameters:
+      - { in: path, name: organizationId, required: true, schema: { type: string, format: uuid } }
+      - { in: path, name: resourceId, required: true, schema: { type: string, format: uuid } }
+    get: { summary: Read a resource, responses: { '200': { description: Resource }, '404': { description: Resource not found } } }
+    put: { summary: Update a resource (organization administrator), responses: { '200': { description: Updated resource } } }
+    delete: { summary: Deactivate a resource (organization administrator), responses: { '204': { description: Resource deactivated } } }
+  /api/v1/organizations/{organizationId}/reservations:
+    parameters:
+      - { in: path, name: organizationId, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: List the authenticated user's reservations; administrators may request allMembers=true
+      parameters:
+        - { in: query, name: allMembers, schema: { type: boolean, default: false } }
+        - { in: query, name: page, schema: { type: integer, minimum: 0, default: 0 } }
+        - { in: query, name: size, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+      responses:
+        '200': { description: Page of reservations }
+        '403': { description: Organization membership required }
+    post:
+      summary: Reserve an active resource in the requested time range
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: false
+          schema: { type: string, maxLength: 128 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [resourceId, startsAt, endsAt]
+              properties:
+                resourceId: { type: string, format: uuid }
+                startsAt: { type: string, format: date-time }
+                endsAt: { type: string, format: date-time }
+      responses:
+        '201': { description: Reservation confirmed }
+        '400': { description: Invalid interval }
+        '403': { description: Organization membership required }
+        '404': { description: Resource not found }
+        '409': { description: Resource time range conflicts with an existing reservation }
+  /api/v1/organizations/{organizationId}/reservations/{reservationId}:
+    delete:
+      summary: Cancel an owned reservation or any reservation as an organization administrator
+      parameters:
+        - { in: path, name: organizationId, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: reservationId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Reservation cancelled }
+        '403': { description: Reservation belongs to another user and caller is not an administrator }
+        '404': { description: Reservation not found }
+components:
+  securitySchemes:
+    basicAuth: { type: http, scheme: basic }
