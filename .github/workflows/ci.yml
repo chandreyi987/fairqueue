@@ -31,6 +31,8 @@ jobs:
         working-directory: frontend
   docker:
     runs-on: ubuntu-latest
+    env:
+      DATABASE_PASSWORD: ${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@v4
       - run: docker compose config -q

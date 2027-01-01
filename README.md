@@ -9,13 +9,15 @@ FairQueue is a university resource allocation platform built as a Java modular m
 - BCrypt password hashing, HTTP Basic authentication, user registration, and organization membership checks.
 - Organization-scoped resource management and reservation creation, listing, and cancellation.
 - Database-level exclusion constraint prevents overlapping confirmed reservations on the same resource, including concurrent requests.
-- Pure Java half-open interval model and explainable weighted fairness scorer.
-- Eligibility-aware priority ranking and a best-fit resource matching heuristic.
+- Waiting-list requests for occupied intervals, explainable fairness ranking, 15-minute reservation offers, accept/decline, and automatic promotion after cancellation or offer expiry.
+- In-app notifications for queue entry, offers, expiry, and confirmation.
+- Pure Java half-open interval model and explainable weighted fairness scorer, plus a best-fit resource matching heuristic.
 - Testcontainers integration test races simultaneous PostgreSQL reservation inserts.
-- Responsive React dashboard connected to registration, organization-scoped resources, and reservations.
+- Testcontainers API scenario covers cancellation, waitlist offer, acceptance, and notifications.
+- Responsive React dashboard connected to registration, resources, reservations, waitlist offers, and notifications.
 - Docker Compose PostgreSQL service and Spring Actuator health endpoint.
 
-This repository is being developed incrementally. Waiting-list promotion, rescheduling, availability calendars, analytics, notifications, advanced organization membership management, and full end-to-end scenarios remain upcoming milestones and are not represented as complete features.
+This repository is being developed incrementally. Rescheduling, availability calendars, analytics, advanced organization membership management, and broader end-to-end scenarios remain upcoming milestones.
 
 ## Requirements
 
@@ -35,9 +37,9 @@ cd backend
 ./mvnw.cmd spring-boot:run
 ```
 
-The default local database is `jdbc:postgresql://localhost:5432/fairqueue`, user `fairqueue`, password `fairqueue-dev`. Set `DATABASE_URL`, `DATABASE_USERNAME`, and `DATABASE_PASSWORD` to override it. Do not use the development password outside a local environment.
+The local database uses `jdbc:postgresql://localhost:5432/fairqueue` and user `fairqueue`. Set `DATABASE_URL`, `DATABASE_USERNAME`, and `DATABASE_PASSWORD` in your environment before starting the API or Compose stack. For example, PowerShell can use `$env:DATABASE_PASSWORD = 'choose-a-local-password'`.
 
-Run the frontend with `cd frontend; npm install; npm run dev`. It uses `http://localhost:8080` by default; set `VITE_API_URL` to use another API address. The backend permits `http://localhost:5173` by default; set `FAIRQUEUE_CORS_ALLOWED_ORIGIN` to change it.
+For the full local stack, set `DATABASE_PASSWORD` and run `docker compose up --build`; Compose passes it to PostgreSQL and the API. Run the frontend separately with `cd frontend; npm install; npm run dev`. It uses `http://localhost:8080` by default; set `VITE_API_URL` to use another API address. The backend permits `http://localhost:5173` by default; set `FAIRQUEUE_CORS_ALLOWED_ORIGIN` to change it.
 
 ## Design notes
 
