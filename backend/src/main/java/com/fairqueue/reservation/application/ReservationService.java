@@ -26,6 +26,9 @@ public class ReservationService {
     @Transactional
     public ReservationEntity create(UUID orgId, UUID resourceId, UserEntity user, Instant startsAt, Instant endsAt, String key) {
         access.requireMember(orgId, user.getId());
+        // PostgreSQL timestamptz stores microsecond precision; canonicalize before idempotency comparisons.
+        startsAt = startsAt.truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        endsAt = endsAt.truncatedTo(java.time.temporal.ChronoUnit.MICROS);
         if (!startsAt.isBefore(endsAt)) throw new ApiProblem("invalid_interval", 400, "Reservation start must be before its end.");
         if (!startsAt.isAfter(Instant.now())) throw new ApiProblem("invalid_interval", 400, "Reservation must start in the future.");
         var normalizedKey = key == null || key.isBlank() ? null : key.strip();
