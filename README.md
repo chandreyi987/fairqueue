@@ -8,6 +8,7 @@ FairQueue is a university resource allocation platform built as a Java modular m
 - PostgreSQL schema managed by Flyway.
 - Database-level exclusion constraint prevents overlapping confirmed reservations on the same resource, including concurrent requests.
 - Pure Java half-open interval model and explainable weighted fairness scorer.
+- Eligibility-aware priority ranking and a best-fit resource matching heuristic.
 - Responsive React dashboard foundation.
 - Docker Compose PostgreSQL service and Spring Actuator health endpoint.
 

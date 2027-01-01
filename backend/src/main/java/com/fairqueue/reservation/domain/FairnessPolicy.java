@@ -27,11 +27,17 @@ public record FairnessPolicy(double priorityWeight, double waitingWeight,
                 candidate.eligible() ? "eligible" : "not eligible");
     }
 
-    public List<Score> rank(List<AllocationCandidate> candidates, Instant now) {
-        return candidates.stream().map(candidate -> explain(candidate, now))
-                .sorted((a, b) -> Double.compare(b.total(), a.total())).toList();
+    public List<RankedCandidate> rank(List<AllocationCandidate> candidates, Instant now) {
+        return candidates.stream().map(candidate -> new RankedCandidate(candidate, explain(candidate, now)))
+                .sorted((a, b) -> {
+                    int byScore = Double.compare(b.score().total(), a.score().total());
+                    if (byScore != 0) return byScore;
+                    int byAge = a.candidate().requestedAt().compareTo(b.candidate().requestedAt());
+                    return byAge != 0 ? byAge : a.candidate().requestId().compareTo(b.candidate().requestId());
+                }).toList();
     }
 
+    public record RankedCandidate(AllocationCandidate candidate, Score score) { }
     public record Score(double total, boolean eligible, double priorityComponent,
                         double waitingComponent, double historyPenalty, String reason) { }
 }
