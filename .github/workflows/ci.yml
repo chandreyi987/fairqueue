@@ -29,3 +29,19 @@ jobs:
         working-directory: frontend
       - run: npm run build
         working-directory: frontend
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose config -q
+      - run: docker compose up --build -d
+      - name: Check API and frontend health
+        run: |
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://localhost:8080/actuator/health; then break; fi
+            sleep 2
+          done
+          curl --fail http://localhost:8080/actuator/health
+          curl --fail --silent http://localhost:5173/ | grep -q 'FairQueue'
+      - if: always()
+        run: docker compose down -v
