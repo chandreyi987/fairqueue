@@ -1,0 +1,18 @@
+spring:
+  application:
+    name: fairqueue-api
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/fairqueue}
+    username: ${DATABASE_USERNAME:fairqueue}
+    password: ${DATABASE_PASSWORD:fairqueue-dev}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
