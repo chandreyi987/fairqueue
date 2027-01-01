@@ -3,6 +3,7 @@ package com.fairqueue.reservation.domain;
 import static org.junit.jupiter.api.Assertions.*;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
